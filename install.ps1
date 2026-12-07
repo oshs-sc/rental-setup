@@ -11,4 +11,6 @@ if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
 $private = Join-Path $env:LOCALAPPDATA 'OhsungRental-private'
 if (-not (Test-Path -LiteralPath $private)) { & "$PSScriptRoot\bin\private-acl.ps1" -Target $private -Initialize } else { & "$PSScriptRoot\bin\private-acl.ps1" -Target $private }
-Write-Host 'Installation complete. Run npm.cmd run login, then .\rental-setup.cmd setup-status.'
+& $npm link
+if ($LASTEXITCODE -ne 0) { throw 'npm link failed' }
+Write-Host 'Installation complete. Run npm.cmd run login, then rental-setup.cmd setup-status.'

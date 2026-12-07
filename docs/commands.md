@@ -1,6 +1,6 @@
 # 명령어와 운영 복구
 
-모든 운영 예시는 앞에 `--project PROJECT_ID`를 붙여 사용합니다. 인증·권한·설치 방법은 [README](../README.md)를 참고하세요. PowerShell에서는 `rental-setup`을 `.\rental-setup.cmd`로 바꿉니다.
+모든 운영 예시는 앞에 `--project PROJECT_ID`를 붙여 사용합니다. 인증·권한·설치 방법은 [README](../README.md)를 참고하세요. PowerShell에서 실행 정책 오류가 발생하면 `rental-setup.cmd`를 사용하세요.
 
 ## 적용 순서와 권한
 

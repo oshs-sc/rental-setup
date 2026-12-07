@@ -13,10 +13,10 @@ Node.js **24.22.3 이상 24.x**와 npm을 설치한 뒤, 승인된 버전의 저
 ~~~powershell
 powershell.exe -NoProfile -File .\install.ps1
 npm.cmd run login
-.\rental-setup.cmd help
+rental-setup.cmd help
 ~~~
 
-학교 정책에서 설치 스크립트가 제한되면 승인된 방식으로 `npm.cmd ci`와 `npm.cmd test`를 실행하세요. 예제의 `rental-setup`은 PowerShell에서 `.\rental-setup.cmd`, CMD에서 `rental-setup.cmd`로 실행할 수 있습니다. 공백과 한글이 있는 경로는 큰따옴표로 감싸세요. CMD 특수문자가 포함된 인자는 `node .\bin\rental-setup.cjs`로 직접 실행합니다.
+학교 정책에서 설치 스크립트가 제한되면 승인된 방식으로 `npm.cmd ci`, `npm.cmd test`, `npm.cmd link`를 실행하세요. PowerShell에서 실행 정책 오류가 발생하면 `rental-setup.cmd`를 사용하세요. 공백과 한글이 있는 경로는 큰따옴표로 감싸세요. CMD 특수문자가 포함된 인자는 `node .\bin\rental-setup.cjs`로 직접 실행합니다.
 
 ## macOS와 Linux 설치
 
@@ -25,11 +25,12 @@ npm.cmd run login
 ~~~sh
 npm ci
 npm test
+npm link
 npm run login
-node bin/rental-setup.cjs help
+rental-setup help
 ~~~
 
-`npm link`를 실행하면 `rental-setup` 명령을 등록할 수 있습니다. 아래 예제의 명령을 `node bin/rental-setup.cjs`로 시작해도 됩니다.
+설치 폴더를 이동하거나 삭제하면 링크가 끊어질 수 있습니다. `npm run` 명령은 저장소 폴더에서 실행하세요.
 
 ## Firebase 로그인과 IAM
 
