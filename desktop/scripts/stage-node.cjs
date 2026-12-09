@@ -59,7 +59,16 @@ async function main() {
     const extractRoot = path.join(tempRoot, 'extract');
     fs.mkdirSync(extractRoot);
     fs.writeFileSync(archivePath, archive, { flag: 'wx', mode: 0o600 });
-    const extracted = spawnSync('tar', ['-xf', archivePath, '-C', extractRoot], { encoding: 'utf8', windowsHide: true });
+    // Windows includes bsdtar with ZIP support. Git Bash can put GNU tar first
+    // on PATH, where drive-letter paths are interpreted as remote archives.
+    const extractor = process.platform === 'win32'
+      ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+      : '/usr/bin/tar';
+    const extracted = spawnSync(extractor, ['-xf', archiveName, '-C', 'extract'], {
+      cwd: tempRoot,
+      encoding: 'utf8',
+      windowsHide: true,
+    });
     if (extracted.error) throw extracted.error;
     if (extracted.status !== 0) throw new Error(`Could not unpack the verified Node archive: ${extracted.stderr || extracted.status}`);
 
