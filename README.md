@@ -6,7 +6,9 @@
 
 운영 릴리스의 다운로드 위치는 [GitHub Releases](https://github.com/oshs-sc/rental-setup/releases)입니다. 빌드 대상은 Windows x64용 설치 EXE와 Apple Silicon Mac용 DMG입니다. 설치본에 Node.js와 CLI가 포함되며 로그인과 업무는 앱에서 실행합니다.
 
-서명된 운영 설치본은 업데이트를 확인하고 다운로드합니다. 작업을 마친 뒤 앱에서 재시작을 선택하면 적용합니다. 첫 운영 릴리스와 대상 OS별 검증 상태는 [빌드 및 릴리스 절차](docs/desktop-release.md)를 확인하세요. [관리자 업무 대응표](docs/desktop-coverage.md)
+앱에서 로그인, 학생 계정 발급, 물품 등록, 웹 관리자 설정을 하는 방법은 실제 화면과 함께 설명서에 정리했습니다. [앱 사용 설명서](docs/desktop-user-guide.md)
+
+공개 설치본은 GitHub에서 새 버전을 확인하고 다운로드합니다. 작업을 마친 뒤 앱에서 재시작을 선택하면 적용됩니다. [빌드 및 릴리스 절차](docs/desktop-release.md) · [관리자 업무 대응표](docs/desktop-coverage.md)
 
 ## CLI의 역할
 

@@ -192,7 +192,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 620,
     title: '빌리러 오성 관리자',
-    backgroundColor: '#f6f7f4',
+    backgroundColor: '#f5f6f7',
     show: !smokeTest,
     autoHideMenuBar: true,
     webPreferences: {

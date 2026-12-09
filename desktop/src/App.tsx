@@ -4,6 +4,7 @@ import { commandGroups, getMenu, menuIds } from "./navigation";
 import type { MenuId } from "./navigation";
 
 type FormValue = string | boolean;
+const PREVIEW_INVALIDATED = "입력이 바뀌었습니다. 사전 검사를 다시 실행하세요.";
 
 interface Preview {
   project: string;
@@ -145,21 +146,19 @@ function App() {
 
   const updateValue = (key: string, value: FormValue) => {
     setValues((current) => ({ ...current, [key]: value }));
-    setPreview(null);
-    setLastResult(null);
-    setChallenge(null);
-    setChallengeText("");
-    setStatusText("");
+    resetCommandState(true);
   };
 
-  const resetCommandState = () => {
+  const resetCommandState = (inputChanged = false) => {
+    const needsNewPreview = inputChanged && (formFingerprintMatches || statusText === PREVIEW_INVALIDATED);
     showCommandOutput.current = false;
+    setCopyMessage("");
     setPreview(null);
     setLastResult(null);
     setChallenge(null);
     setChallengeText("");
     setOutput("");
-    setStatusText("");
+    setStatusText(needsNewPreview ? PREVIEW_INVALIDATED : "");
   };
 
   const execute = async (apply = false) => {
@@ -318,52 +317,32 @@ function App() {
       <header className="app-header">
         <div className="topbar">
           <h1>빌리러 오성</h1>
-          <div className="topbar-tools">
-            <label className="project-control">
-              <span>작업 프로젝트</span>
-              <div className="project-input-wrap">
-                <input
-                  aria-label="작업 Firebase 프로젝트 ID"
-                  autoComplete="off"
-                  disabled={commandBusy}
-                  maxLength={30}
-                  onChange={(event) => {
-                    setProject(event.target.value.trim());
-                    resetCommandState();
-                  }}
-                  pattern={"[a-z][a-z0-9\\-]{4,28}[a-z0-9]"}
-                  spellCheck={false}
-                  value={project}
-                />
-              </div>
-            </label>
-            <div className="auth-actions">
-              {accountEmail && <span className="account-caption" title={accountEmail}>{accountEmail}</span>}
-              {loginBusy ? (
-                <span className="account-caption" role="status">로그인 중…</span>
-              ) : (
-                <>
-                  <button className="login-button" type="button" onClick={() => void login(false)} disabled={busy}>Google 로그인</button>
-                  <button className="login-button login-button-quiet" type="button" onClick={() => void login(true)} disabled={busy}>다시 인증</button>
-                </>
-              )}
-            </div>
+          <nav className="primary-nav" aria-label="주 메뉴">
+            {menuIds.map((id) => (
+              <button
+                key={id}
+                className="nav-link"
+                type="button"
+                aria-current={menuId === id ? "page" : undefined}
+                disabled={commandBusy}
+                onClick={() => openMenu(id)}
+              >
+                {getMenu(id).label}
+              </button>
+            ))}
+          </nav>
+          <div className="auth-actions">
+            {accountEmail && <span className="account-caption" title={accountEmail}>{accountEmail}</span>}
+            {loginBusy ? (
+              <span className="account-caption" role="status">로그인 중…</span>
+            ) : (
+              <>
+                {!accountEmail && <button className="login-button" type="button" onClick={() => void login(false)} disabled={busy}>Google 로그인</button>}
+                <button className="login-button login-button-quiet" type="button" onClick={() => void login(true)} disabled={busy}>다시 인증</button>
+              </>
+            )}
           </div>
         </div>
-        <nav className="primary-nav" aria-label="주 메뉴">
-          {menuIds.map((id) => (
-            <button
-              key={id}
-              className="nav-link"
-              type="button"
-              aria-current={menuId === id ? "page" : undefined}
-              disabled={commandBusy}
-              onClick={() => openMenu(id)}
-            >
-              {getMenu(id).label}
-            </button>
-          ))}
-        </nav>
       </header>
 
       <main className="content-area">
@@ -371,7 +350,24 @@ function App() {
         {loginError && <div className="inline-alert alert-error" role="alert">인증 오류: {loginError}</div>}
         {linkError && <div className="inline-alert alert-error" role="alert">{linkError}</div>}
 
-        {info && (
+        {info && <>
+          <label className="project-control">
+            <span>작업 프로젝트</span>
+            <input
+              aria-label="작업 Firebase 프로젝트 ID"
+              autoComplete="off"
+              disabled={commandBusy}
+              maxLength={30}
+              placeholder="Firebase 프로젝트 ID"
+              aria-invalid={(project !== "" && !validProjectId(project)) || undefined}
+              onChange={(event) => {
+                setProject(event.target.value.trim());
+                resetCommandState(true);
+              }}
+              spellCheck={false}
+              value={project}
+            />
+          </label>
           <div className="commands-layout">
             <TaskPicker
               key={menuId}
@@ -428,7 +424,7 @@ function App() {
               )}
             </div>
           </div>
-        )}
+        </>}
       </main>
     </div>
   );
@@ -472,9 +468,10 @@ function TaskPicker({ menuId, commands, selected, search, busy, onSearch, onChoo
       <label className="search-box">
         <input
           type="search"
-          aria-label="명령 검색"
-          placeholder="명령 검색"
+          aria-label="작업 검색"
+          placeholder={`${menu.label} 작업 검색`}
           value={search}
+          disabled={busy}
           onChange={(event) => onSearch(event.target.value)}
         />
       </label>
@@ -558,9 +555,13 @@ function CommandPanel({
   onCopy,
   copyMessage,
 }: CommandPanelProps) {
-  const keys = [...command.required, ...command.optional, ...(command.positional ? ["student"] : [])];
+  const keys = [...(command.positional ? ["student"] : []), ...command.required, ...command.optional];
   const formRef = useRef<HTMLFormElement>(null);
+  const challengeInput = useRef<HTMLInputElement>(null);
   const [formError, setFormError] = useState("");
+  useEffect(() => {
+    if (challenge) challengeInput.current?.focus();
+  }, [challenge]);
   const requiredKeys = [...command.required, ...(command.positional ? ["student"] : [])];
   const webVariables = command.key === "web-config" && lastResult?.code === 0
     ? output.match(/^VITE_FIREBASE_(?:API_KEY|AUTH_DOMAIN|PROJECT_ID|APP_ID)=.+$/gm)
@@ -589,10 +590,7 @@ function CommandPanel({
   return (
     <article className="command-panel">
       <div className="command-panel-header">
-        <div>
-          <h2>{command.label}</h2>
-          <p className="command-target">Firebase 프로젝트 <code>{project || "입력 필요"}</code></p>
-        </div>
+        <h2>{command.label}</h2>
       </div>
 
       <form ref={formRef} className="command-form" onSubmit={handleSubmit}>
@@ -612,7 +610,14 @@ function CommandPanel({
                   disabled={busy}
                   wide={keys.length === 1 || field.type === "file" || (keys.length > 2 && index === 0)}
                   onChange={(value) => { setFormError(""); onValueChange(key, value); }}
-                  onChooseFile={() => void onChooseFile(key)}
+                  onChooseFile={async () => {
+                    try {
+                      setFormError("");
+                      await onChooseFile(key);
+                    } catch (error) {
+                      setFormError(`파일을 선택할 수 없습니다. ${getErrorText(error)}`);
+                    }
+                  }}
                 />
               );
             })}
@@ -629,20 +634,15 @@ function CommandPanel({
           <p className="safety-note">공통 초기 비밀번호는 타인 계정 접근 위험이 있습니다. 학생에게 개인별 비밀번호를 발급하고 첫 로그인 후 변경하도록 안내하세요.</p>
         )}
 
-        <div className="action-row">
+        {!challenge && <div className="action-row">
           {canCancel ? (
             <button className="button button-secondary" type="button" onClick={onCancel}>작업 취소 요청</button>
           ) : (
-            <button className="button button-primary" type="submit" disabled={busy}>
-              {command.write ? "사전 검사 실행" : "조회 실행"}
+            <button className={`button ${preview ? "button-secondary" : "button-primary"}`} type="submit" disabled={busy}>
+              {preview ? "다시 검사" : command.write ? "사전 검사 실행" : "조회 실행"}
             </button>
           )}
-          {command.write && preview && (
-            <button className="button button-danger" type="button" disabled={busy} onClick={() => { if (validateForm()) onApply(); }}>
-              실제 적용 시작
-            </button>
-          )}
-        </div>
+        </div>}
       </form>
 
       {challenge && (
@@ -653,6 +653,7 @@ function CommandPanel({
           <label className="field-label" htmlFor="challenge-input">위 문구 직접 입력</label>
           <input
             id="challenge-input"
+            ref={challengeInput}
             autoComplete="off"
             disabled={confirming}
             onChange={(event) => onChallengeText(event.target.value)}
@@ -661,6 +662,7 @@ function CommandPanel({
           />
           <div className="action-row challenge-actions">
             <button className="button button-danger" type="button" disabled={confirming || challengeText !== challenge.phrase} onClick={onConfirm}>실제 적용 실행</button>
+            {canCancel && <button className="button button-secondary" type="button" disabled={confirming} onClick={onCancel}>적용 취소</button>}
           </div>
         </section>
       )}
@@ -670,11 +672,16 @@ function CommandPanel({
           <h3 role="status">{statusText || "실행 결과"}</h3>
           <div className="output-actions">
             {webVariables?.length === 4 && <button className="quiet-button" type="button" onClick={() => void onCopy(webVariables.join("\n"))}>환경변수 복사</button>}
-            {output && <button className="quiet-button" type="button" onClick={onClearOutput}>출력 지우기</button>}
+            {output && !busy && <button className="quiet-button" type="button" onClick={onClearOutput}>출력 지우기</button>}
           </div>
         </div>
         {webVariables?.length === 4 && copyMessage && <p className="copy-status" role="status">{copyMessage}</p>}
         {output && <pre className="output-body" aria-label="CLI 출력" tabIndex={0}>{output}</pre>}
+        {preview && <div className="output-footer">
+          <button className="button button-primary" type="button" disabled={busy} onClick={() => { if (validateForm()) onApply(); }}>
+            적용 확인
+          </button>
+        </div>}
       </section>}
     </article>
   );
@@ -699,7 +706,6 @@ function FieldInput({ name, field, value, required, disabled, wide, onChange, on
       <div className={`field-wrap field-boolean ${wide ? "field-wide" : ""}`}>
         <label className="check-field" htmlFor={id}>
           <input id={id} type="checkbox" checked={value === true} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
-          <span className="check-custom" aria-hidden="true" />
           <span className="check-copy"><strong>{field.label}</strong></span>
         </label>
       </div>
@@ -719,7 +725,7 @@ function FieldInput({ name, field, value, required, disabled, wide, onChange, on
           <div className={`file-path ${currentString ? "has-file" : ""}`}>
             <span>{currentString ? fileName(currentString) : "선택된 파일 없음"}</span>
           </div>
-          <button id={id} className="button button-secondary button-small" type="button" aria-required={required} disabled={disabled} onClick={onChooseFile}>파일 선택</button>
+          <button id={id} className="button button-secondary button-small" type="button" aria-label={`${field.label} 파일 선택`} disabled={disabled} onClick={onChooseFile}>파일 선택</button>
           {currentString && <button className="file-remove" type="button" disabled={disabled} onClick={() => onChange("")} aria-label={`${field.label} 선택 취소`}>×</button>}
         </div>
       ) : (
@@ -757,7 +763,9 @@ interface UpdatePageProps {
 function UpdatePage({ info, updater, busy, onAction, onOpenReleases }: UpdatePageProps) {
   const actionLabel = updater.status === "ready" ? "설치 후 앱 다시 시작" : updater.status === "checking" ? "확인 중" : updater.status === "downloading" ? "다운로드 중" : "업데이트 확인";
   const disabled = busy || updater.status === "checking" || updater.status === "downloading" || updater.status === "installing" || updater.status === "disabled";
-  const progress = typeof updater.progress === "number" ? Math.max(0, Math.min(100, updater.progress)) : null;
+  const progress = updater.status === "downloading" && typeof updater.progress === "number"
+    ? Math.max(0, Math.min(100, updater.progress))
+    : null;
   return (
     <div className="updates-page">
       <section className="update-status-card">
