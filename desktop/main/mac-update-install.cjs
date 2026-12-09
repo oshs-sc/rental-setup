@@ -51,6 +51,8 @@ async function main(installPath, staging, pid, profile) {
 }
 
 if (require.main === module) {
+  // Relaunch the replacement as an app when this helper runs under Electron Node.
+  delete process.env.ELECTRON_RUN_AS_NODE;
   main(...process.argv.slice(2)).catch(() => { process.exitCode = 1; });
 }
 

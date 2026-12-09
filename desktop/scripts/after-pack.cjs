@@ -35,8 +35,4 @@ const publicRelease = process.env.DESKTOP_PUBLIC_RELEASE_BUILD === '1';
   }
   if (publicRelease && trust.publicGitHubRelease !== true) throw new Error('Public release package lacks its GitHub update trust marker.');
 
-  if (context.electronPlatformName === 'darwin') {
-    const nodePath = path.join(resources, 'node', 'node');
-    if (!fs.existsSync(nodePath) || (fs.statSync(nodePath).mode & 0o111) === 0) throw new Error('Bundled macOS Node runtime is missing or not executable.');
-  }
 };

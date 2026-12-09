@@ -105,9 +105,9 @@ async function streamAsset(asset, destination, progress, fetchFile = fetch) {
   }
 }
 
-function launchDetached(executable, args, cwd) {
+function launchDetached(executable, args, cwd, env = process.env) {
   return new Promise((resolve, reject) => {
-    const child = spawn(executable, args, { cwd, detached: true, stdio: 'ignore', windowsHide: true });
+    const child = spawn(executable, args, { cwd, env, detached: true, stdio: 'ignore', windowsHide: true });
     child.once('error', reject);
     child.once('spawn', () => { child.unref(); resolve(); });
   });
@@ -147,12 +147,11 @@ function createGitHubUpdater({ app, platform, executable, resources, fetchFile =
   updater.quitAndInstall = async () => {
     if (platform === 'darwin') {
       const update = await prepareMacUpdate(file, executable, info.version);
-      const node = path.join(resources, 'node', 'node');
       const helper = path.join(resources, 'app.asar.unpacked', 'main', 'mac-update-install.cjs');
       try {
-        await launchDetached(node, [
+        await launchDetached(executable, [
           helper, update.installPath, update.staging, String(process.pid), app.getPath('userData'),
-        ], path.dirname(update.installPath));
+        ], path.dirname(update.installPath), { ...process.env, ELECTRON_RUN_AS_NODE: '1' });
       } catch (error) {
         await fs.promises.rm(update.staging, { recursive: true, force: true });
         throw error;

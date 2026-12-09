@@ -23,8 +23,8 @@ const prunedFirebaseCliPackages = [
 if (release && publicRelease) throw new Error('Choose either a signed release or an unsigned public release build.');
 if (!['darwin-arm64', 'win-x64'].includes(target)) throw new Error('Choose darwin-arm64 or win-x64.');
 
-function run(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, encoding: 'utf8', timeout: 30000, windowsHide: true });
+function run(command, args, cwd, env = process.env) {
+  const result = spawnSync(command, args, { cwd, env, encoding: 'utf8', timeout: 30000, windowsHide: true });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} validation failed: ${result.stderr || result.status}`);
   return result.stdout;
@@ -36,13 +36,12 @@ function findAppBundle(root) {
     .map(entry => path.join(root, entry.name));
 }
 
-function verifyCommon(resourcesPath, runtimeName) {
+function verifyCommon(resourcesPath, executable) {
   for (const required of [
     path.join(resourcesPath, 'rental-cli', 'bin', 'rental-setup.cjs'),
     path.join(resourcesPath, 'rental-cli', 'bin', 'platform.cjs'),
     path.join(resourcesPath, 'rental-cli', 'node_modules', 'firebase-admin', 'package.json'),
     path.join(resourcesPath, 'rental-cli', 'node_modules', 'firebase-tools', 'package.json'),
-    path.join(resourcesPath, 'node', runtimeName),
     path.join(resourcesPath, 'app.asar.unpacked', 'main', 'cli-worker.cjs'),
     path.join(resourcesPath, 'app.asar.unpacked', 'main', 'commands.cjs'),
     path.join(resourcesPath, 'app.asar.unpacked', 'main', 'mac-update-install.cjs'),
@@ -57,9 +56,7 @@ function verifyCommon(resourcesPath, runtimeName) {
       throw new Error(`Unused Firebase CLI package was included in the installer: ${packageName}`);
     }
   }
-  const node = path.join(resourcesPath, 'node', runtimeName);
-  const expected = fs.readFileSync(path.join(desktopRoot, '..', '.node-version'), 'utf8').trim();
-  if (run(node, ['--version']).trim() !== `v${expected}`) throw new Error('Bundled Node version does not match .node-version.');
+  if (fs.existsSync(path.join(resourcesPath, 'node'))) throw new Error('A duplicate Node runtime was packaged.');
   const runtimeCheck = [
     "const assert = require('node:assert/strict');",
     "const adminApp = require('firebase-admin/app');",
@@ -75,7 +72,7 @@ function verifyCommon(resourcesPath, runtimeName) {
     "assert.equal(typeof api.clientId, 'function');",
     "assert.equal(typeof api.clientSecret, 'function');",
   ].join('\n');
-  run(node, ['-e', runtimeCheck], path.join(resourcesPath, 'rental-cli'));
+  run(executable, ['-e', runtimeCheck], path.join(resourcesPath, 'rental-cli'), { ...process.env, ELECTRON_RUN_AS_NODE: '1' });
   const trust = JSON.parse(fs.readFileSync(path.join(resourcesPath, 'update-trust.json'), 'utf8'));
   if (publicRelease && (trust.publicGitHubRelease !== true || trust.manifestPublicKey !== null || trust.windowsPublisher !== null)) {
     throw new Error('Public packages must carry the certificate-free GitHub release trust marker.');
@@ -90,7 +87,7 @@ function verifyMac() {
   if (apps.length !== 1) throw new Error('Expected one Apple Silicon application bundle.');
   const app = apps[0];
   const resources = path.join(app, 'Contents', 'Resources');
-  const trust = verifyCommon(resources, 'node');
+  const trust = verifyCommon(resources, path.join(app, 'Contents', 'MacOS', 'ohsung-rental-admin'));
   for (const required of [
     path.join(app, 'Contents', 'MacOS', 'ohsung-rental-admin'),
     path.join(resources, 'app.asar'),
@@ -101,7 +98,6 @@ function verifyMac() {
   // the user approves Open Anyway. Verify integrity without requiring a
   // Developer ID certificate or notarization.
   run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', app]);
-  run('codesign', ['--verify', '--strict', '--verbose=2', path.join(resources, 'node', 'node')]);
   const expected = `Ohsung-Rental-${version}-mac-arm64`;
   for (const ext of ['.dmg', '.zip', '.dmg.blockmap', '.zip.blockmap']) {
     if (!fs.existsSync(path.join(desktopRoot, 'release', `${expected}${ext}`))) throw new Error(`Missing macOS ${ext} installer.`);
@@ -121,7 +117,7 @@ function verifyMac() {
 function verifyWindows() {
   const output = path.join(desktopRoot, 'release', 'win-unpacked');
   const resources = path.join(output, 'resources');
-  const trust = verifyCommon(resources, 'node.exe');
+  const trust = verifyCommon(resources, path.join(output, 'ohsung-rental-admin.exe'));
   const config = parse(fs.readFileSync(path.join(resources, 'app-update.yml'), 'utf8'));
   if (release && !publicRelease && JSON.stringify(config.publisherName) !== JSON.stringify([trust.windowsPublisher])) {
     throw new Error('Windows app-update.yml publisherName must exactly match the pinned signer distinguished name.');

@@ -72,7 +72,6 @@ jobs:
           npm test
           npm run build
           npm run stage:cli
-          npm run stage:node -- ${{ matrix.target }}
           npm run prepare:trust
 
       - name: Build macOS arm64 package

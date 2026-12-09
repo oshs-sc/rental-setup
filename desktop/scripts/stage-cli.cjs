@@ -56,6 +56,17 @@ function pruneUnusedFirebaseCliPackages(nodeModules) {
   }
 }
 
+function pruneDevelopmentArtifacts(directory) {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const filename = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      pruneDevelopmentArtifacts(filename);
+    } else if (entry.isFile() && /(?:\.[cm]?[jt]s\.map|\.d\.[cm]?ts|\.tsbuildinfo)$/i.test(entry.name)) {
+      fs.unlinkSync(filename);
+    }
+  }
+}
+
 function verifyRuntimeModules(stagingRoot) {
   const source = [
     "const assert = require('node:assert/strict');",
@@ -111,6 +122,9 @@ function main() {
   const nodeModules = path.join(stagingRoot, 'node_modules');
   fs.rmSync(path.join(nodeModules, '.bin'), { recursive: true, force: true });
   pruneUnusedFirebaseCliPackages(nodeModules);
+  // The desktop worker consumes compiled JavaScript, not declarations or source maps.
+  // Keep executable files, package metadata, data, and third-party notices.
+  pruneDevelopmentArtifacts(nodeModules);
   verifyRuntimeModules(stagingRoot);
 
   const entry = path.join(stagingRoot, 'bin', 'rental-setup.cjs');

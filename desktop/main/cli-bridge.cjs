@@ -164,7 +164,7 @@ async function digestSelectedFiles(project, command, values) {
   return digests;
 }
 
-function createCliBridge({ cliRoot, nodePath, emit = () => {}, selectFile, workerPath, loginTimeoutMs = LOGIN_TIMEOUT_MS } = {}) {
+function createCliBridge({ cliRoot, nodePath, emit = () => {}, selectFile, workerPath, electronRuntime = false, loginTimeoutMs = LOGIN_TIMEOUT_MS } = {}) {
   if (typeof cliRoot !== 'string' || !path.isAbsolute(cliRoot)) throw new TypeError('cliRoot must be an absolute path.');
   if (typeof nodePath !== 'string' || !path.isAbsolute(nodePath)) throw new TypeError('nodePath must be an absolute path.');
   const entry = path.join(cliRoot, 'bin', 'rental-setup.cjs');
@@ -269,7 +269,7 @@ function createCliBridge({ cliRoot, nodePath, emit = () => {}, selectFile, worke
         child = fork(worker, [], {
           cwd: cliRoot,
           execPath: nodePath,
-          env: childEnvironment(job.project),
+          env: { ...childEnvironment(job.project), ...(electronRuntime && { ELECTRON_RUN_AS_NODE: '1' }) },
           execArgv: [],
           stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
           serialization: 'json',

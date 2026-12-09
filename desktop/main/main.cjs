@@ -237,7 +237,8 @@ function cliPaths() {
     const resources = process.resourcesPath;
     return {
       cliRoot: join(resources, 'rental-cli'),
-      nodePath: join(resources, 'node', process.platform === 'win32' ? 'node.exe' : 'node'),
+      nodePath: process.execPath,
+      electronRuntime: true,
       workerPath: join(resources, 'app.asar.unpacked', 'main', 'cli-worker.cjs'),
     };
   }

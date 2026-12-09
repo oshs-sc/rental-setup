@@ -47,11 +47,6 @@ module.exports = {
       filter: ['**/*'],
     },
     {
-      from: 'staging/node',
-      to: 'node',
-      filter: ['node', 'node.exe'],
-    },
-    {
       from: 'staging/update-trust.json',
       to: 'update-trust.json',
     },

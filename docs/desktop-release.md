@@ -23,7 +23,7 @@ Windows에서는 게시자 인증서가 없다는 SmartScreen 안내가 표시�
 
 ## 개발 빌드와 검증 범위
 
-저장소의 `.node-version`에 고정된 Node 24.22.3을 사용합니다.
+빌드와 테스트에는 저장소의 `.node-version`에 고정된 Node 24.22.3을 사용합니다. 설치된 앱의 관리 CLI와 Mac 업데이트 도우미는 Electron에 내장된 Node로 실행됩니다.
 
 ```sh
 npm ci
