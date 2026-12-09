@@ -40,6 +40,7 @@ module.exports = {
     'main/mac-update-install.cjs',
   ],
   extraResources: [
+    { from: 'build/icon.png', to: 'icon.png' },
     {
       from: 'staging/rental-cli',
       to: 'rental-cli',
@@ -56,6 +57,7 @@ module.exports = {
     },
   ],
   mac: {
+    icon: 'build/icon.icns',
     target: [
       { target: 'dmg', arch: ['arm64'] },
       { target: 'zip', arch: ['arm64'] },
@@ -71,12 +73,15 @@ module.exports = {
   },
   dmg: { sign: release },
   win: {
+    icon: 'build/icon.ico',
     target: [{ target: 'nsis', arch: ['x64'] }],
     artifactName: 'Ohsung-Rental-${version}-win-x64.${ext}',
     verifyUpdateCodeSignature: !publicRelease,
     ...(windowsPublisher ? { signtoolOptions: { publisherName: [windowsPublisher] } } : {}),
   },
   nsis: {
+    installerIcon: 'build/icon.ico',
+    uninstallerIcon: 'build/icon.ico',
     oneClick: false,
     perMachine: false,
     allowToChangeInstallationDirectory: true,

@@ -10,6 +10,7 @@ const { createUpdateController, readTrust } = require('./updater.cjs');
 const appUrl = 'rental-app://desktop/';
 const rendererRoot = join(__dirname, '..', 'dist', 'renderer');
 const defaultProject = 'ohsung-rental';
+const windowIcon = app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(__dirname, '..', 'build', 'icon.png');
 const smokeTest = process.argv.includes('--desktop-smoke-test');
 const fileKinds = new Set(['roster', 'journal', 'file']);
 const official = Object.freeze({
@@ -52,6 +53,7 @@ function showLoginWindow() {
     width: 365,
     height: 125,
     title: 'Google 로그인',
+    icon: windowIcon,
     resizable: false,
     minimizable: false,
     maximizable: false,
@@ -192,6 +194,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 620,
     title: '빌리러 오성 관리자',
+    icon: windowIcon,
     backgroundColor: '#f5f6f7',
     show: !smokeTest,
     autoHideMenuBar: true,
@@ -284,6 +287,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!window && updates && !updates.isInstalling()) createWindow().catch(() => app.exit(1));
   });
   app.whenReady().then(async () => {
+    if (process.platform === 'win32') app.setAppUserModelId('kr.oshs.rental.admin');
     bridge = createCliBridge({ ...cliPaths(), emit: notify });
     const trust = app.isPackaged && readTrust(process.resourcesPath, process.platform);
     let updater = null;
