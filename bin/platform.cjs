@@ -42,7 +42,7 @@ function productInput(row){
  return {category:validText(row.category,'카테고리',true),name:validText(row.name,'물품명'),displayNo,isEnabled:row.isEnabled??true};
 }
 const key=p=>`${p.category}|${p.displayNo}`;
-function productRows(file){const rows=JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));if(!Array.isArray(rows)||!rows.length)throw Error('비어 있지 않은 JSON 배열 필요');const out=rows.map(productInput);if(new Set(out.map(key)).size!==out.length)throw Error('파일 내 카테고리/번호 중복');return out;}
+function productRows(file,readInputText=(target)=>fs.readFileSync(target,'utf8')){const rows=JSON.parse(readInputText(file).replace(/^\uFEFF/,''));if(!Array.isArray(rows)||!rows.length)throw Error('비어 있지 않은 JSON 배열 필요');const out=rows.map(productInput);if(new Set(out.map(key)).size!==out.length)throw Error('파일 내 카테고리/번호 중복');return out;}
 const sha=s=>createHash('sha256').update(s).digest('hex');
 function indexKey(row){
  const fields=(row.fields||[]).map(f=>[f.fieldPath,f.order||f.arrayConfig||null]);
@@ -177,7 +177,7 @@ async function runPlatform(parsed,ctx){const {cmd,o}=parsed;if(bundledConfigComm
     await updateAuth(api,project,o.domain,false);await rules(service(),ctx,'rules-status',{});await indexes(api,project,false);await inventory(db,false);
     if(o.apply){await rules(service(),ctx,'rules-deploy',o);await indexes(api,project,true);await inventory(db,true);await updateAuth(api,project,o.domain,true);console.log('초기 설정 요청 완료. 인덱스 READY 및 관리자/학생 등록을 별도로 확인하세요.');}}
   else if(cmd==='products-list'){const snap=await db.collection('products').get();console.table(snap.docs.map(d=>({id:d.id,...d.data()})));}
-  else if(cmd==='products-add'||cmd==='products-import'){const rows=cmd==='products-add'?[productInput({category:o.category,name:o.name,displayNo:Number(o.number)})]:productRows(o.file);if(o.apply)for(const p of rows)await upsertProduct(db,p,false);const counts={};for(const p of rows){const r=await upsertProduct(db,p,!!o.apply);counts[r.state]=(counts[r.state]??0)+1;}console.log(JSON.stringify(counts));}
+  else if(cmd==='products-add'||cmd==='products-import'){const rows=cmd==='products-add'?[productInput({category:o.category,name:o.name,displayNo:Number(o.number)})]:productRows(o.file,ctx.readInputText);if(o.apply)for(const p of rows)await upsertProduct(db,p,false);const counts={};for(const p of rows){const r=await upsertProduct(db,p,!!o.apply);counts[r.state]=(counts[r.state]??0)+1;}console.log(JSON.stringify(counts));}
   else if(['products-edit','products-enable','products-disable'].includes(cmd))console.log(JSON.stringify(await editProduct(db,cmd,o,!!o.apply)));
   else if(cmd==='admins-list'){const rows=await db.collection('roles').where('admin','==',true).get();console.table(rows.docs.map(r=>({uid:r.id,admin:true})));}
   else if(cmd.startsWith('admin-'))await adminChange(auth,db,cmd,o,ctx);

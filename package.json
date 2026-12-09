@@ -7,7 +7,7 @@
     "rental-setup": "./bin/rental-setup.cjs"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node --test \"tests/*.test.cjs\"",
     "config:check": "node scripts/sync-firestore-config.cjs check",
     "config:sync": "node scripts/sync-firestore-config.cjs sync",
     "login": "firebase login",
@@ -30,7 +30,8 @@
       "@google-cloud/pubsub": {
         "@opentelemetry/core": "^2.8.0"
       }
-    }
+    },
+    "tar@^7.5.7": "^8.1.4"
   },
   "repository": {
     "type": "git",

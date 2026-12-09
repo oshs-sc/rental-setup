@@ -2,6 +2,12 @@
 
 **빌리러 오성**의 Firebase 구축과 운영을 맡는 학생회 담당자용 CLI입니다. 웹 프로젝트를 내려받지 않아도 Windows, macOS, Linux에서 같은 패키지를 설치할 수 있습니다.
 
+## 관리자 데스크톱 앱
+
+운영 릴리스의 다운로드 위치는 [GitHub Releases](https://github.com/oshs-sc/rental-setup/releases)입니다. 빌드 대상은 Windows x64용 설치 EXE와 Apple Silicon Mac용 DMG입니다. 설치본에 Node.js와 CLI가 포함되며 로그인과 업무는 앱에서 실행합니다.
+
+서명된 운영 설치본은 업데이트를 확인하고 다운로드합니다. 작업을 마친 뒤 앱에서 재시작을 선택하면 적용합니다. 첫 운영 릴리스와 대상 OS별 검증 상태는 [빌드 및 릴리스 절차](docs/desktop-release.md)를 확인하세요. [관리자 업무 대응표](docs/desktop-coverage.md)
+
 ## CLI의 역할
 
 Firebase 프로젝트의 설정, Rules, 인덱스, 학생 계정, 웹 관리자 권한, 물품 번호와 재고를 관리합니다. [웹사이트 저장소](https://github.com/oshs-sc/rental)는 로그인, 대여·반납, 관리자 화면과 정적 배포를 관리합니다.

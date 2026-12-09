@@ -15,6 +15,8 @@ const explicitProject = require.main===module && initialArgs[0]==='--project' ? 
 if(require.main===module&&initialArgs[0]==='--project'&&!explicitProject)throw Error('--project PROJECT 값을 입력하세요.');
 const PROJECT = explicitProject ?? process.env.OHSUNG_PROJECT ?? 'ohsung-rental';
 if(!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(PROJECT)||PROJECT.startsWith('demo-')) throw Error('운영 Firebase 프로젝트 ID를 확인하세요.');
+let desktopConfirmationHandler;
+let desktopInputDigests;
 const ROOT = path.resolve(__dirname,'..');
 const WINDOWS = process.platform === 'win32';
 const suffix=PROJECT==='ohsung-rental'?'':`-${PROJECT}`;
@@ -72,13 +74,32 @@ function parse(argv){
   return {cmd,id,o,concurrency};
 }
 function readRoster(file){
-  const rows=JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
+  const rows=JSON.parse(readInputText(file).replace(/^\uFEFF/,''));
   if(!Array.isArray(rows)||!rows.length) throw Error('명단 JSON은 비어 있지 않은 배열이어야 합니다.');
   const seen=new Set();
   return rows.map(r=>{
     if(!r||Array.isArray(r)||!validId(r.studentId)||!validName(r.name)||Object.keys(r).some(k=>!['studentId','name','grade'].includes(k))||r.grade!==undefined&&!validGrade(r.grade)||seen.has(r.studentId)) throw Error('명단의 학번/이름/학년/중복을 확인하세요.');
     seen.add(r.studentId);return {studentId:r.studentId,name:r.name.trim(),...(r.grade===undefined?{}:{grade:r.grade})};
   });
+}
+function readInputText(file){
+  if(!desktopInputDigests)return fs.readFileSync(file,'utf8');
+  const resolved=path.resolve(file),expected=desktopInputDigests.get(resolved);
+  if(!desktopInputDigests.has(resolved)||!expected)throw Error('입력 파일이 사전 검사 스냅샷과 다릅니다. 다시 검사하세요.');
+  const flags=fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW??0),fd=fs.openSync(resolved,flags);
+  try{
+    if(!fs.fstatSync(fd).isFile())throw Error('일반 파일만 사용할 수 있습니다.');
+    const bytes=fs.readFileSync(fd);
+    if(require('node:crypto').createHash('sha256').update(bytes).digest('hex')!==expected)throw Error('입력 파일 내용이 사전 검사 후 변경되었습니다. 다시 검사하세요.');
+    return bytes.toString('utf8');
+  }finally{fs.closeSync(fd);}
+}
+function assertInputPresence(file){
+  if(!desktopInputDigests)return;
+  const resolved=path.resolve(file);
+  if(!desktopInputDigests.has(resolved))throw Error('입력 파일이 사전 검사 스냅샷과 다릅니다. 다시 검사하세요.');
+  const expected=desktopInputDigests.get(resolved),exists=fs.existsSync(resolved);
+  if(expected===null&&exists||typeof expected==='string'&&!exists)throw Error('입력 파일 상태가 사전 검사 후 변경되었습니다. 다시 검사하세요.');
 }
 function state(id,u,p,role){
   if(role?.exists)return 'protected';
@@ -120,6 +141,7 @@ function audit(entry){
   try{const s=fs.fstatSync(fd);if(!s.isFile()||s.nlink!==1||(!WINDOWS&&(s.uid!==process.getuid()||(s.mode&0o077)!==0)))throw Error('감사 로그 권한 오류');fs.writeSync(fd,JSON.stringify({time:new Date().toISOString(),project:PROJECT,...entry})+'\n');fs.fsyncSync(fd);auditChecked=true;}finally{fs.closeSync(fd);}
 }
 async function confirm(text){
+  if(desktopConfirmationHandler)return !!(await desktopConfirmationHandler(text));
   if(!process.stdin.isTTY)throw Error('변경은 대화형 터미널에서만 허용됩니다.');
   const rl=createInterface({input:process.stdin,output:process.stdout});
   try{return (await rl.question(`계속하려면 ${text} 입력: `))===text;}finally{rl.close();}
@@ -248,6 +270,7 @@ async function register(frontend,cmd,id,o,ctx){
   const roster=singleRow?null:path.resolve(o.roster??process.env.OHSUNG_ROSTER);
   const rows=singleRow?[singleRow]:readRoster(roster);
   const journal=cmd==='add'?path.join(PRIVATE,`add-${id}-credentials.json`):path.resolve(o.journal??(o.roster?path.join(PRIVATE,`${path.basename(roster,'.json')}-credentials.json`):DEFAULT_JOURNAL));
+  assertInputPresence(journal);
   if(path.relative(PRIVATE,path.dirname(journal))!=='')throw Error('발급 기록은 개인 폴더 안에 지정하세요. rental-setup private-path');
   console.log(`프로젝트 ${PROJECT} | 명단 ${rows.length}명 | 최대 1000명씩 import`);
   const shared=o['initial-password'];
@@ -255,7 +278,7 @@ async function register(frontend,cmd,id,o,ctx){
   console.log(`신규 계정 발급 상태: ${shared!==undefined&&!activate?'비활성':'활성'}`);
   if(activate)console.log('경고: 공통 비밀번호로 활성화하면 학번을 아는 사람이 타인 계정에 접근할 수 있습니다. 실제 운영에서는 개인별 비밀번호를 권장합니다.');
   let j;
-  if(fs.existsSync(journal)){assertPrivateFile(journal);j=JSON.parse(fs.readFileSync(journal,'utf8').replace(/^\uFEFF/,''));if(!bulk.validJournal(j,PROJECT,rows,shared,activate))throw Error('기존 발급 기록과 목록/초기 비밀번호/활성화 옵션이 다릅니다. 기존 파일과 옵션을 유지하거나 별도 --journal을 지정하세요.');}
+  if(fs.existsSync(journal)){assertPrivateFile(journal);j=JSON.parse(readInputText(journal).replace(/^\uFEFF/,''));if(!bulk.validJournal(j,PROJECT,rows,shared,activate))throw Error('기존 발급 기록과 목록/초기 비밀번호/활성화 옵션이 다릅니다. 기존 파일과 옵션을 유지하거나 별도 --journal을 지정하세요.');}
   if(!o.apply){console.log(`명단 형식 검사 완료. 예상 최대 ${Math.ceil(rows.length/1000)}회 import. 서버 중복 검사는 실제 발급 전 수행합니다.`);return 0;}
   console.log('다른 관리자 작업/등록을 중지하세요. 서버 중복 방지 및 로컬 잠금을 함께 사용합니다.');
   if(shared!==undefined&&!activate)console.log('지정 공통 비밀번호 신규 계정은 비활성 상태로 발급됩니다. 개인별 비밀번호 발급 후 활성화하세요.');
@@ -347,7 +370,7 @@ async function main(argv){
     privateDirectory();let lock;const lockPath=path.join(PRIVATE,'.student-admin.lock');
     try{
       if(platformArgs.o.apply){lock=fs.openSync(lockPath,'wx',0o600);fs.writeFileSync(lock,`${process.pid}\n`);}
-      return await withFirebase(ROOT,ctx=>platform.runPlatform(platformArgs,{...ctx.connect(),project:PROJECT,privateDir:PRIVATE,createPrivate,stamp,randomPassword,confirm,audit}));
+      return await withFirebase(ROOT,ctx=>platform.runPlatform(platformArgs,{...ctx.connect(),project:PROJECT,privateDir:PRIVATE,createPrivate,stamp,randomPassword,confirm,audit,readInputText}));
     }finally{if(lock!==undefined){fs.closeSync(lock);fs.unlinkSync(lockPath);}}
   }
   const {cmd,id,o,concurrency}=parse(argv);
@@ -366,5 +389,25 @@ async function main(argv){
     return await withFirebase(frontend,ctx=>{const {auth,db}=ctx.connect();return operate(auth,db,cmd,id,o,concurrency);});
   }finally{if(lock!==undefined){fs.closeSync(lock);fs.unlinkSync(lockPath);}}
 }
-module.exports={parse,state,managed,readRoster,mutate,hasOpenRental};
+function enableDesktopConfirmationHandler(handler){
+  if(process.env.OHSUNG_DESKTOP_IPC!=='1'||typeof process.send!=='function')throw Error('Desktop IPC confirmation is available only inside the packaged desktop worker.');
+  if(typeof handler!=='function')throw TypeError('Confirmation handler must be a function.');
+  desktopConfirmationHandler=handler;
+}
+function enableDesktopInputDigests(files){
+  if(process.env.OHSUNG_DESKTOP_IPC!=='1'||typeof process.send!=='function')throw Error('Desktop input digests are available only inside the packaged desktop worker.');
+  if(!files||typeof files!=='object'||Array.isArray(files))throw TypeError('Expected a file digest map.');
+  const digests=new Map();
+  for(const [file,digest] of Object.entries(files)){
+    if(!path.isAbsolute(file)||digest!==null&&(typeof digest!=='string'||!/^[a-f0-9]{64}$/.test(digest)))throw Error('Invalid desktop input digest.');
+    digests.set(path.resolve(file),digest);
+  }
+  desktopInputDigests=digests;
+}
+async function runDesktopCommand(argv){
+  if(process.env.OHSUNG_DESKTOP_IPC!=='1'||typeof process.send!=='function')throw Error('Desktop IPC command runner is unavailable.');
+  if(!Array.isArray(argv)||argv.some(value=>typeof value!=='string'))throw TypeError('CLI arguments must be strings.');
+  return main(argv);
+}
+module.exports={parse,state,managed,readRoster,mutate,hasOpenRental,enableDesktopConfirmationHandler,enableDesktopInputDigests,runDesktopCommand,CORE_COMMAND_NAMES:Object.freeze(Object.keys(allowed))};
 if(require.main===module)main(initialArgs[0]==='--project'?initialArgs.slice(2):initialArgs).then(code=>{process.exitCode=code;}).catch(e=>{console.error('실행 실패:',e.code??e.message);process.exitCode=1;});

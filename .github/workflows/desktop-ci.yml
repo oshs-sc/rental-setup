@@ -1,0 +1,60 @@
+name: Desktop CI
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/desktop-ci.yml'
+      - 'desktop/**'
+      - 'bin/**'
+      - 'config/**'
+      - 'lib/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.node-version'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/desktop-ci.yml'
+      - 'desktop/**'
+      - 'bin/**'
+      - 'config/**'
+      - 'lib/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.node-version'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      - name: Install and verify the CLI
+        run: |
+          npm ci
+          npm test
+          npm run config:check
+
+      - name: Install and verify the desktop package
+        working-directory: desktop
+        run: |
+          npm ci
+          npm test
+          npm run build
