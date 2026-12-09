@@ -10,6 +10,8 @@ const { version } = require('../package.json');
 const { verifyRelease } = require('../scripts/verify-github-release.cjs');
 
 const tag = `v${version}`;
+const draftTag = 'untagged-485037a76a3a84750773';
+const releaseUrl = 'https://github.com/oshs-sc/rental-setup/releases';
 const assetNames = [
   `Ohsung-Rental-${version}-win-x64.exe`,
   `Ohsung-Rental-${version}-win-x64.exe.blockmap`,
@@ -29,10 +31,11 @@ function fixture(t) {
       name,
       size: bytes.length,
       digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
-      browser_download_url: `https://github.com/oshs-sc/rental-setup/releases/download/${tag}/${name}`,
+      browser_download_url: `${releaseUrl}/download/${draftTag}/${name}`,
     };
   });
-  return { directory, release: { tag_name: tag, draft: true, prerelease: false, assets } };
+  const release = { tag_name: tag, html_url: `${releaseUrl}/tag/${draftTag}`, draft: true, prerelease: false, assets };
+  return { directory, release };
 }
 
 test('public release requires exact version, six assets, and local SHA-256 matches', async t => {
@@ -52,8 +55,22 @@ test('public release selects the exact draft from release pages and rejects unsa
   await assert.rejects(() => verifyRelease(release, 'draft', 'v99.0.0', directory), /Release tag must/);
   const wrongUrl = structuredClone(release);
   wrongUrl.assets[0].browser_download_url = `https://attacker.example/${wrongUrl.assets[0].name}`;
-  await assert.rejects(() => verifyRelease(wrongUrl, 'draft', tag, directory), /URL is not the expected/);
+  await assert.rejects(() => verifyRelease(wrongUrl, 'draft', tag, directory), /URL is invalid/);
+  const wrongDraft = structuredClone(release);
+  wrongDraft.assets[0].browser_download_url = `${releaseUrl}/download/untagged-deadbeef/${wrongDraft.assets[0].name}`;
+  await assert.rejects(() => verifyRelease(wrongDraft, 'draft', tag, directory), /URL is not the expected/);
   const extraAsset = structuredClone(release);
   extraAsset.assets.push({ ...extraAsset.assets[0], name: 'other.exe' });
   await assert.rejects(() => verifyRelease(extraAsset, 'draft', tag, directory), /do not match/);
+});
+
+test('published releases require versioned download URLs', async t => {
+  const { directory, release } = fixture(t);
+  release.draft = false;
+  release.html_url = `${releaseUrl}/tag/${tag}`;
+  await assert.rejects(() => verifyRelease(release, 'published', tag, directory), /URL is not the expected/);
+  for (const asset of release.assets) {
+    asset.browser_download_url = `${releaseUrl}/download/${tag}/${asset.name}`;
+  }
+  await assert.doesNotReject(() => verifyRelease(release, 'published', tag, directory));
 });

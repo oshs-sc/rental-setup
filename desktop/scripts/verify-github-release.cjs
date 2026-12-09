@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const version = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version;
 const expectedTag = `v${version}`;
+const releasePath = '/oshs-sc/rental-setup/releases';
 const expectedAssets = [
   `Ohsung-Rental-${version}-win-x64.exe`,
   `Ohsung-Rental-${version}-win-x64.exe.blockmap`,
@@ -29,6 +30,14 @@ async function sha256File(file) {
   return hash.digest('hex');
 }
 
+function githubReleaseUrl(value) {
+  const url = new URL(value);
+  if (url.origin !== 'https://github.com' || url.username || url.password || url.search || url.hash) {
+    throw new Error('GitHub release URL is invalid.');
+  }
+  return url;
+}
+
 async function verifyRelease(raw, state, tag, assetsDirectory = path.join(__dirname, '..', 'release-assets')) {
   if (!['draft', 'published'].includes(state)) throw new Error('Choose expected release state: draft or published.');
   if (tag !== expectedTag) throw new Error(`Release tag must be ${expectedTag}.`);
@@ -37,6 +46,16 @@ async function verifyRelease(raw, state, tag, assetsDirectory = path.join(__dirn
   if (draft !== (state === 'draft')) throw new Error(`Release draft state is ${draft}; expected ${state === 'draft'}.`);
   if (info.prerelease === true) throw new Error('Prerelease releases cannot be offered as stable updates.');
   if (!Array.isArray(info.assets)) throw new Error('GitHub release assets are missing.');
+  let downloadTag = expectedTag;
+  if (draft) {
+    const draftPath = githubReleaseUrl(info.html_url).pathname;
+    const tagPrefix = `${releasePath}/tag/`;
+    const draftTag = draftPath.slice(tagPrefix.length);
+    if (!draftPath.startsWith(tagPrefix) || !/^untagged-[a-f0-9]+$/.test(draftTag)) {
+      throw new Error('GitHub release does not have the expected draft URL.');
+    }
+    downloadTag = draftTag;
+  }
 
   const releaseAssets = new Map();
   for (const asset of info.assets) {
@@ -60,10 +79,10 @@ async function verifyRelease(raw, state, tag, assetsDirectory = path.join(__dirn
     if (typeof asset.digest !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(asset.digest)) {
       throw new Error(`GitHub release asset lacks its SHA-256 digest: ${name}.`);
     }
-    const url = new URL(asset.browser_download_url);
-    const expectedPath = `/oshs-sc/rental-setup/releases/download/${expectedTag}/${name}`;
-    if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.pathname !== expectedPath || url.username || url.password || url.port) {
-      throw new Error(`GitHub release asset URL is not the expected public download: ${name}.`);
+    const url = githubReleaseUrl(asset.browser_download_url);
+    const expectedPath = `${releasePath}/download/${downloadTag}/${name}`;
+    if (url.pathname !== expectedPath) {
+      throw new Error(`GitHub release asset URL is not the expected download: ${name}.`);
     }
 
     const file = path.join(root, name);
